@@ -1,0 +1,295 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>UniPlan: horarios de matrícula</title>
+<style>
+:root{--bg:#f6f7f9;--surface:#fff;--text:#1f2430;--muted:#667085;--border:#d9dde5;--accent:#2f5bea;--accent-text:#fff;--ok:#1a7f4b;--err:#b42318;--l:86%;--s:65%}
+@media (prefers-color-scheme:dark){:root{--bg:#14171d;--surface:#1c2028;--text:#e8eaf0;--muted:#98a2b3;--border:#333a47;--accent:#6b8cff;--accent-text:#0e1220;--ok:#4cc38a;--err:#f97066;--l:30%;--s:45%}}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--text);font:15px/1.5 system-ui,-apple-system,"Segoe UI",Roboto,Arial,sans-serif}
+header{padding:16px 20px;border-bottom:1px solid var(--border);background:var(--surface);display:flex;gap:12px;align-items:baseline;flex-wrap:wrap}
+header h1{margin:0;font-size:20px}header span{color:var(--muted);font-size:13px}
+main{display:grid;gap:16px;padding:16px;max-width:1300px;margin:0 auto;grid-template-columns:minmax(280px,340px) 1fr}
+@media (max-width:860px){main{grid-template-columns:1fr}}
+section,aside .card{background:var(--surface);border:1px solid var(--border);border-radius:10px;padding:14px}
+aside{display:flex;flex-direction:column;gap:16px}
+h2{font-size:15px;margin:0 0 10px}
+label{display:block;font-size:13px;color:var(--muted);margin-bottom:3px}
+input,select{width:100%;padding:7px 8px;border:1px solid var(--border);border-radius:6px;background:var(--bg);color:var(--text);font:inherit}
+.row{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-bottom:10px}
+.chips{display:flex;flex-wrap:wrap;gap:6px;margin-bottom:10px}
+.chips label{margin:0;display:flex;align-items:center;gap:5px;padding:4px 9px;border:1px solid var(--border);border-radius:999px;color:var(--text);font-size:13px;cursor:pointer}
+.chips input{width:auto;margin:0}
+button{padding:9px 14px;border-radius:7px;border:1px solid var(--accent);background:var(--accent);color:var(--accent-text);font:inherit;font-weight:600;cursor:pointer}
+button.sec{background:transparent;color:var(--accent)}button:disabled{opacity:.5;cursor:wait}
+details{margin-bottom:10px}summary{cursor:pointer;font-size:13px;color:var(--muted)}
+pre{margin:6px 0 0;padding:10px;background:var(--bg);border:1px solid var(--border);border-radius:6px;font-size:12px;overflow:auto;max-height:240px}
+.status{font-size:13px;margin-top:6px}.ok{color:var(--ok)}.err{color:var(--err)}
+.stats{font-size:13px;color:var(--muted);margin:0 0 12px}
+.alt{border:1px solid var(--border);border-radius:10px;padding:12px;margin-bottom:14px}
+.alt h3{margin:0 0 8px;font-size:15px;display:flex;justify-content:space-between;gap:8px;flex-wrap:wrap}
+.pill{display:inline-block;padding:2px 9px;margin:0 6px 6px 0;border:1px solid var(--border);border-radius:999px;font-size:12px;color:var(--muted)}
+.cal{display:grid;overflow-x:auto;min-width:0}
+.cal>div{min-width:70px}
+.hd{font-size:12px;text-align:center;color:var(--muted);padding:4px 0}
+.hrs{position:relative}.hrs span{position:absolute;right:6px;font-size:11px;color:var(--muted);transform:translateY(-50%)}
+.col{position:relative;border-left:1px solid var(--border);background:repeating-linear-gradient(to bottom,transparent 0,transparent 39px,var(--border) 39px,var(--border) 40px)}
+.blk{position:absolute;left:2px;right:2px;border-radius:5px;padding:3px 5px;font-size:11px;line-height:1.25;overflow:hidden;border:1px solid rgba(0,0,0,.25);background:hsl(var(--h) var(--s) var(--l));color:var(--text)}
+.legend{display:flex;flex-wrap:wrap;gap:8px;margin-top:8px;font-size:12px}
+.legend i{display:inline-block;width:10px;height:10px;border-radius:2px;margin-right:4px;background:hsl(var(--h) var(--s) var(--l));border:1px solid var(--border)}
+.cat{font-size:13px;margin:0;padding-left:18px}.empty{color:var(--muted);padding:20px 0;text-align:center}
+</style>
+</head>
+<body>
+<header><h1>UniPlan</h1><span>Generador de horarios de matrícula sin cruces</span></header>
+<main>
+<aside>
+  <div class="card">
+    <h2>Conexión con el back</h2>
+    <label for="api">URL de la API (vacío = modo demo)</label>
+    <input id="api" placeholder="http://localhost:8000">
+    <div style="margin-top:8px"><button class="sec" id="conectar" type="button">Conectar y cargar catálogo</button></div>
+    <div class="status" id="estado"></div>
+  </div>
+  <div class="card">
+    <h2>Preferencias</h2>
+    <div class="row"><div><label for="cmin">Créditos mín.</label><input id="cmin" type="number" min="0" value="14"></div>
+    <div><label for="cmax">Créditos máx.</label><input id="cmax" type="number" min="0" value="18"></div></div>
+    <div class="row"><div><label for="hini">Hora de entrada</label><input id="hini" type="time" value="08:00"></div>
+    <div><label for="hfin">Hora de salida</label><input id="hfin" type="time" value="16:00"></div></div>
+    <label>Días preferidos</label>
+    <div class="chips" id="dias"></div>
+    <label>Cursos que sí o sí quiero llevar</label>
+    <div class="chips" id="fijados"></div>
+    <div class="row"><div><label for="tol">Tolerancia de hueco (min)</label><input id="tol" type="number" min="0" value="15"></div>
+    <div><label for="k">Alternativas (K)</label><input id="k" type="number" min="1" max="20" value="5"></div></div>
+    <div class="row"><div><label for="modo">Modo de búsqueda</label><select id="modo"><option value="exhaustivo">Exhaustivo</option><option value="voraz">Voraz (corte temprano)</option></select></div>
+    <div><label for="lim">Límite de válidas</label><input id="lim" type="number" min="1" value="1000"></div></div>
+    <details><summary>Pesos del puntaje</summary>
+      <div class="row" style="margin-top:8px"><div><label for="w1">Créditos</label><input id="w1" type="number" step="0.1" value="1"></div><div><label for="w2">Horas muertas</label><input id="w2" type="number" step="0.1" value="1.5"></div></div>
+      <div class="row"><div><label for="w3">Días ocupados</label><input id="w3" type="number" step="0.1" value="1"></div><div><label for="w4">Fuera de horario</label><input id="w4" type="number" step="0.1" value="1"></div></div>
+      <div class="row"><div><label for="w5">Día no preferido</label><input id="w5" type="number" step="0.1" value="2"></div></div>
+    </details>
+    <button id="generar" type="button">Generar horarios</button>
+  </div>
+  <div class="card">
+    <h2>Catálogo cargado</h2>
+    <ul class="cat" id="catalogo"></ul>
+  </div>
+</aside>
+<section>
+  <h2>Resultados</h2>
+  <p class="stats" id="stats">Configura tus preferencias y pulsa «Generar horarios».</p>
+  <div id="resultados"></div>
+  <details>
+    <summary>Contrato de la API (lo que envía y recibe este front)</summary>
+    <pre id="contrato"></pre>
+  </details>
+</section>
+</main>
+<script>
+"use strict";
+/* ================= Configuración ================= */
+const DIAS = ["Lun","Mar","Mié","Jue","Vie","Sáb"];
+const PX_HORA = 40;                     // alto de una hora en la cuadrícula
+let API_BASE = "";                      // "" = modo demo (sin back)
+let catalogo = [];                      // [{id,nombre,creditos,obligatorio,secciones:[{id,bloques:[[dia,ini,fin]]}]}]
+let ultimaRespuesta = null;
+
+const $ = id => document.getElementById(id);
+const mins = t => { const [a,b] = t.split(":"); return (+a)*60 + (+b); };
+const txt = x => `${String(Math.floor(x/60)).padStart(2,"0")}:${String(x%60).padStart(2,"0")}`;
+function h(tag, cls, text, kids){
+  const e = document.createElement(tag);
+  if (cls) e.className = cls;
+  if (text != null) e.textContent = text;       // textContent: nunca interpreta HTML
+  (kids || []).forEach(k => e.appendChild(k));
+  return e;
+}
+
+/* ================= Capa de API =================
+   Es lo ÚNICO que hay que tocar para unir con el back.
+   - GET  {API_BASE}/api/catalogo
+   - POST {API_BASE}/api/horarios
+   Sin API_BASE, responde con datos de ejemplo (salida real del back). */
+async function apiCatalogo(){
+  if (!API_BASE) return MOCK_CATALOGO;
+  const r = await fetch(API_BASE + "/api/catalogo");
+  if (!r.ok) throw new Error("HTTP " + r.status);
+  return (await r.json()).cursos;
+}
+async function apiHorarios(body){
+  if (!API_BASE) return mockHorarios();
+  const r = await fetch(API_BASE + "/api/horarios", {
+    method: "POST", headers: {"Content-Type":"application/json"}, body: JSON.stringify(body)});
+  if (!r.ok) throw new Error("HTTP " + r.status);
+  return r.json();
+}
+
+/* ================= Datos de ejemplo (modo demo) ================= */
+const sec = (cid, l, ...b) => ({id: cid + "-" + l, docente: "", bloques: b});
+const MOCK_CATALOGO = [
+  {id:"MAT101",nombre:"Cálculo I",creditos:4,obligatorio:true,secciones:[sec("MAT101","A",["Lun","08:00","10:00"],["Mié","08:00","10:00"]),sec("MAT101","B",["Mar","10:00","12:00"],["Jue","10:00","12:00"]),sec("MAT101","C",["Lun","14:00","16:00"],["Mié","14:00","16:00"])]},
+  {id:"PRG101",nombre:"Programación I",creditos:4,obligatorio:true,secciones:[sec("PRG101","A",["Mar","08:00","10:00"],["Jue","08:00","10:00"]),sec("PRG101","B",["Lun","10:00","12:00"],["Mié","10:00","12:00"]),sec("PRG101","C",["Vie","08:00","12:00"])]},
+  {id:"FIS101",nombre:"Física I",creditos:3,obligatorio:true,secciones:[sec("FIS101","A",["Lun","10:00","12:00"],["Vie","10:00","11:00"]),sec("FIS101","B",["Mar","14:00","16:00"],["Jue","14:00","15:00"]),sec("FIS101","C",["Mié","16:00","18:00"],["Vie","14:00","15:00"])]},
+  {id:"COM101",nombre:"Comunicación",creditos:2,obligatorio:false,secciones:[sec("COM101","A",["Mié","12:00","14:00"]),sec("COM101","B",["Vie","14:00","16:00"])]},
+  {id:"ING101",nombre:"Inglés I",creditos:2,obligatorio:false,secciones:[sec("ING101","A",["Lun","12:00","14:00"]),sec("ING101","B",["Mar","16:00","18:00"]),sec("ING101","C",["Jue","12:00","14:00"])]},
+  {id:"EST101",nombre:"Estadística",creditos:3,obligatorio:false,secciones:[sec("EST101","A",["Mar","12:00","14:00"],["Jue","12:00","14:00"]),sec("EST101","B",["Lun","14:00","16:00"],["Mié","14:00","16:00"])]},
+  {id:"ALG201",nombre:"Álgebra Lineal",creditos:3,obligatorio:false,secciones:[sec("ALG201","A",["Mar","10:00","12:00"],["Jue","10:00","12:00"]),sec("ALG201","B",["Lun","08:00","10:00"],["Mié","08:00","10:00"]),sec("ALG201","C",["Mar","16:00","18:00"],["Jue","16:00","18:00"])]},
+  {id:"DEP101",nombre:"Deporte",creditos:1,obligatorio:false,secciones:[sec("DEP101","A",["Vie","12:00","14:00"]),sec("DEP101","B",["Mié","16:00","18:00"])]}
+];
+// Las 5 mejores alternativas devueltas por el back real con las preferencias de la prueba 2 del informe.
+const MOCK_TOP = [
+  ["COM101-A","EST101-A","FIS101-B","ING101-A","MAT101-A","PRG101-B"],
+  ["COM101-A","EST101-B","FIS101-B","ING101-A","MAT101-A","PRG101-B"],
+  ["COM101-A","EST101-A","FIS101-B","ING101-A","MAT101-B","PRG101-A"],
+  ["COM101-A","EST101-A","FIS101-B","ING101-A","MAT101-B","PRG101-B"],
+  ["COM101-A","EST101-A","FIS101-B","ING101-A","MAT101-C","PRG101-B"]];
+function mockHorarios(){
+  const porId = {}, cred = {};
+  MOCK_CATALOGO.forEach(c => c.secciones.forEach(s => { porId[s.id] = {...s, curso_id:c.id}; cred[c.id] = c.creditos; }));
+  const horarios = MOCK_TOP.map(ids => {
+    const secs = ids.map(i => porId[i]), dia = {};
+    secs.forEach(s => s.bloques.forEach(([d,a,z]) => (dia[d] = dia[d] || []).push([mins(a),mins(z)])));
+    let huecos = 0, todos = [];
+    Object.values(dia).forEach(bs => { bs.sort((x,y)=>x[0]-y[0]); todos.push(...bs);
+      for (let i=1;i<bs.length;i++){ const g = bs[i][0]-bs[i-1][1]; if (g > 15) huecos += g; } });
+    return {puntaje:14, creditos:secs.reduce((t,s)=>t+cred[s.curso_id],0), secciones:secs,
+      metricas:{dias:DIAS.filter(d=>dia[d]), huecos_min:huecos,
+        hora_entrada:txt(Math.min(...todos.map(b=>b[0]))), hora_salida:txt(Math.max(...todos.map(b=>b[1])))}};
+  });
+  return new Promise(ok => setTimeout(() => ok({
+    stats:{total_validas:2070,nodos:4948,podas_cruce:873,podas_creditos:1365,tiempo_ms:21.0,truncado:false}, horarios}), 350));
+}
+
+/* ================= Interfaz ================= */
+function pintarCatalogo(){
+  const ul = $("catalogo"); ul.replaceChildren();
+  catalogo.forEach(c => ul.appendChild(h("li", "", `${c.nombre} (${c.creditos} cr, ${c.secciones.length} secciones)${c.obligatorio ? " · obligatorio" : ""}`)));
+  const f = $("fijados"); f.replaceChildren();
+  catalogo.forEach(c => {
+    const i = h("input"); i.type = "checkbox"; i.value = c.id;
+    if (c.obligatorio){ i.checked = true; i.disabled = true; }
+    f.appendChild(h("label", "", null, [i, document.createTextNode(c.nombre)]));
+  });
+}
+function pintarDias(){
+  const d = $("dias");
+  DIAS.forEach((n, i) => {
+    const c = h("input"); c.type = "checkbox"; c.value = n; c.checked = i < 4;   // Lun a Jue por defecto
+    d.appendChild(h("label", "", null, [c, document.createTextNode(n)]));
+  });
+}
+function leerPreferencias(){
+  const marcados = [...$("dias").querySelectorAll("input:checked")].map(i => i.value);
+  const fijados = [...$("fijados").querySelectorAll("input:checked:not(:disabled)")].map(i => i.value);
+  const modo = $("modo").value;
+  return {
+    preferencias: {
+      cred_min:+$("cmin").value, cred_max:+$("cmax").value, k:+$("k").value,
+      cursos_fijados:fijados, hora_ini:$("hini").value, hora_fin:$("hfin").value,
+      dias_pref: marcados.length ? marcados : null, tolerancia_hueco:+$("tol").value,
+      pesos:{creditos:+$("w1").value, huecos:+$("w2").value, dias:+$("w3").value, fuera:+$("w4").value, dia_no_pref:+$("w5").value}
+    },
+    modo, limite_validas: modo === "voraz" ? +$("lim").value : null
+  };
+}
+function colorDe(cursoId){
+  const i = Math.max(0, catalogo.findIndex(c => c.id === cursoId));
+  return (i * 47) % 360;
+}
+function nombreDe(cursoId){ const c = catalogo.find(c => c.id === cursoId); return c ? c.nombre : cursoId; }
+
+function cuadricula(hor){
+  const bloques = [];
+  hor.secciones.forEach(s => s.bloques.forEach(([d,a,z]) => bloques.push({d, a:mins(a), z:mins(z), s})));
+  const ini = Math.floor(Math.min(...bloques.map(b => b.a)) / 60);
+  const fin = Math.ceil(Math.max(...bloques.map(b => b.z)) / 60);
+  const usaSab = bloques.some(b => b.d === "Sáb");
+  const dias = DIAS.slice(0, usaSab ? 6 : 5), alto = (fin - ini) * PX_HORA;
+  const cal = h("div", "cal"); cal.style.gridTemplateColumns = `44px repeat(${dias.length}, 1fr)`;
+  cal.appendChild(h("div", "hd", ""));
+  dias.forEach(d => cal.appendChild(h("div", "hd", d)));
+  const horas = h("div", "hrs"); horas.style.height = alto + "px";
+  for (let x = ini; x <= fin; x++){ const s = h("span", "", txt(x*60)); s.style.top = (x-ini)*PX_HORA + "px"; horas.appendChild(s); }
+  cal.appendChild(horas);
+  dias.forEach(d => {
+    const col = h("div", "col"); col.style.height = alto + "px";
+    bloques.filter(b => b.d === d).forEach(b => {
+      const e = h("div", "blk", `${nombreDe(b.s.curso_id)}\n${txt(b.a)}-${txt(b.z)}`);
+      e.style.setProperty("--h", colorDe(b.s.curso_id));
+      e.style.top = (b.a - ini*60) * PX_HORA / 60 + "px";
+      e.style.height = (b.z - b.a) * PX_HORA / 60 - 2 + "px";
+      e.style.whiteSpace = "pre-line";
+      col.appendChild(e);
+    });
+    cal.appendChild(col);
+  });
+  return cal;
+}
+function tarjeta(hor, n){
+  const m = hor.metricas, card = h("div", "alt");
+  card.appendChild(h("h3", "", null, [h("span", "", `Alternativa ${n}`), h("span", "", `Puntaje ${hor.puntaje.toFixed(2)}`)]));
+  [`${hor.creditos} créditos`, `${m.dias.length} días (${m.dias.join("/")})`,
+   `Huecos: ${(m.huecos_min/60).toFixed(1)} h`, `${m.hora_entrada} a ${m.hora_salida}`]
+    .forEach(t => card.appendChild(h("span", "pill", t)));
+  card.appendChild(cuadricula(hor));
+  const lg = h("div", "legend");
+  [...new Set(hor.secciones.map(s => s.curso_id))].forEach(cid => {
+    const i = h("i"); i.style.setProperty("--h", colorDe(cid));
+    const sc = hor.secciones.find(s => s.curso_id === cid);
+    lg.appendChild(h("span", "", null, [i, document.createTextNode(`${nombreDe(cid)} (sección ${sc.id.split("-").pop()})`)]));
+  });
+  card.appendChild(lg);
+  return card;
+}
+function pintarResultados(resp){
+  const box = $("resultados"); box.replaceChildren();
+  const st = resp.stats;
+  $("stats").textContent = `${st.total_validas} combinaciones válidas · ${st.nodos} nodos DFS · ${st.podas_cruce} podas por cruce · ${st.podas_creditos} podas por créditos · ${st.tiempo_ms.toFixed(1)} ms` + (st.truncado ? " · búsqueda cortada por límite" : "");
+  if (!resp.horarios.length){
+    box.appendChild(h("div", "empty", "No hay combinaciones sin cruces con estas preferencias. Prueba relajando los créditos, los cursos fijados o el rango de horas."));
+    return;
+  }
+  resp.horarios.forEach((hor, i) => box.appendChild(tarjeta(hor, i + 1)));
+}
+function pintarContrato(body){
+  const ej = ultimaRespuesta ? {stats:ultimaRespuesta.stats, horarios:[ultimaRespuesta.horarios[0]]} : "(genera horarios para ver un ejemplo)";
+  $("contrato").textContent =
+    "GET  /api/catalogo\n  -> {\"cursos\":[{\"id\",\"nombre\",\"creditos\",\"obligatorio\",\n       \"secciones\":[{\"id\",\"docente\",\"bloques\":[[\"Lun\",\"08:00\",\"10:00\"]]}]}]}\n\n" +
+    "POST /api/horarios\n  body:\n" + JSON.stringify(body, null, 2) + "\n\n  respuesta (1ª alternativa):\n" + JSON.stringify(ej, null, 2);
+}
+function estado(msg, ok){ const e = $("estado"); e.textContent = msg; e.className = "status " + (ok ? "ok" : "err"); }
+
+/* ================= Eventos ================= */
+async function cargarCatalogo(){
+  try {
+    catalogo = await apiCatalogo();
+    pintarCatalogo();
+    estado(API_BASE ? `Conectado a ${API_BASE}` : "Modo demo: datos de ejemplo, sin back.", true);
+  } catch (e) {
+    estado("No se pudo conectar: " + e.message + ". Revisa la URL y que el back permita CORS.", false);
+  }
+}
+$("conectar").addEventListener("click", () => { API_BASE = $("api").value.trim().replace(/\/$/, ""); cargarCatalogo(); });
+$("generar").addEventListener("click", async () => {
+  const btn = $("generar"), body = leerPreferencias();
+  if (body.preferencias.cred_min > body.preferencias.cred_max){ estado("Los créditos mínimos no pueden superar a los máximos.", false); return; }
+  btn.disabled = true; btn.textContent = "Calculando…";
+  try {
+    ultimaRespuesta = await apiHorarios(body);
+    pintarResultados(ultimaRespuesta);
+    pintarContrato(body);
+  } catch (e) {
+    estado("Error al generar: " + e.message, false);
+  } finally {
+    btn.disabled = false; btn.textContent = "Generar horarios";
+  }
+});
+pintarDias();
+cargarCatalogo().then(() => pintarContrato(leerPreferencias()));
+</script>
+</body>
+</html>
